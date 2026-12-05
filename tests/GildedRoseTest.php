@@ -8,13 +8,187 @@ use GildedRose\GildedRose;
 use GildedRose\Item;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * Characterization tests: they freeze the current behavior of GildedRose::updateQuality()
+ * so that it can be refactored without regressions.
+ */
 class GildedRoseTest extends TestCase
 {
-    public function testFoo(): void
+    private const AGED_BRIE = 'Aged Brie';
+    private const SULFURAS = 'Sulfuras, Hand of Ragnaros';
+    private const BACKSTAGE = 'Backstage passes to a TAFKAL80ETC concert';
+    private const NORMAL = '+5 Dexterity Vest';
+
+    private static function updateOnce(string $name, int $sellIn, int $quality): Item
     {
-        $items = [new Item('foo', 0, 0)];
-        $gildedRose = new GildedRose($items);
-        $gildedRose->updateQuality();
-        $this->assertSame('fixme', $items[0]->name);
+        $item = new Item($name, $sellIn, $quality);
+        (new GildedRose([$item]))->updateQuality();
+
+        return $item;
+    }
+
+    private static function assertState(Item $item, int $expectedSellIn, int $expectedQuality): void
+    {
+        self::assertSame($expectedSellIn, $item->sellIn, 'sellIn');
+        self::assertSame($expectedQuality, $item->quality, 'quality');
+    }
+
+    // --- Normal item ---
+
+    public function testNormalItemLosesOneQualityAndOneSellInPerDay(): void
+    {
+        self::assertState(self::updateOnce(self::NORMAL, 10, 20), 9, 19);
+    }
+
+    public function testNormalItemLosesTwoQualityOncePastSellByDate(): void
+    {
+        self::assertState(self::updateOnce(self::NORMAL, 0, 20), -1, 18);
+    }
+
+    public function testNormalItemKeepsDegradingTwiceAsFastWhenAlreadyExpired(): void
+    {
+        self::assertState(self::updateOnce(self::NORMAL, -5, 20), -6, 18);
+    }
+
+    public function testNormalItemQualityIsNeverNegative(): void
+    {
+        self::assertState(self::updateOnce(self::NORMAL, 5, 0), 4, 0);
+    }
+
+    public function testExpiredNormalItemQualityIsNeverNegative(): void
+    {
+        self::assertState(self::updateOnce(self::NORMAL, 0, 1), -1, 0);
+        self::assertState(self::updateOnce(self::NORMAL, -1, 0), -2, 0);
+    }
+
+    // --- Aged Brie ---
+
+    public function testAgedBrieGainsOneQualityPerDay(): void
+    {
+        self::assertState(self::updateOnce(self::AGED_BRIE, 5, 10), 4, 11);
+    }
+
+    public function testAgedBrieGainsTwoQualityOncePastSellByDate(): void
+    {
+        self::assertState(self::updateOnce(self::AGED_BRIE, 0, 10), -1, 12);
+    }
+
+    public function testAgedBrieQualityNeverExceedsFifty(): void
+    {
+        self::assertState(self::updateOnce(self::AGED_BRIE, 5, 50), 4, 50);
+    }
+
+    public function testExpiredAgedBrieQualityNeverExceedsFifty(): void
+    {
+        self::assertState(self::updateOnce(self::AGED_BRIE, 0, 49), -1, 50);
+        self::assertState(self::updateOnce(self::AGED_BRIE, -1, 50), -2, 50);
+    }
+
+    // --- Sulfuras ---
+
+    public function testSulfurasNeverChanges(): void
+    {
+        self::assertState(self::updateOnce(self::SULFURAS, 0, 80), 0, 80);
+    }
+
+    public function testSulfurasNeverChangesEvenWithNegativeSellIn(): void
+    {
+        self::assertState(self::updateOnce(self::SULFURAS, -1, 80), -1, 80);
+    }
+
+    // --- Backstage passes ---
+
+    public function testBackstagePassGainsOneQualityWhenMoreThanTenDaysLeft(): void
+    {
+        self::assertState(self::updateOnce(self::BACKSTAGE, 15, 20), 14, 21);
+        self::assertState(self::updateOnce(self::BACKSTAGE, 11, 20), 10, 21);
+    }
+
+    public function testBackstagePassGainsTwoQualityWhenTenDaysOrLess(): void
+    {
+        self::assertState(self::updateOnce(self::BACKSTAGE, 10, 20), 9, 22);
+        self::assertState(self::updateOnce(self::BACKSTAGE, 6, 20), 5, 22);
+    }
+
+    public function testBackstagePassGainsThreeQualityWhenFiveDaysOrLess(): void
+    {
+        self::assertState(self::updateOnce(self::BACKSTAGE, 5, 20), 4, 23);
+        self::assertState(self::updateOnce(self::BACKSTAGE, 1, 20), 0, 23);
+    }
+
+    public function testBackstagePassDropsToZeroAfterTheConcert(): void
+    {
+        self::assertState(self::updateOnce(self::BACKSTAGE, 0, 20), -1, 0);
+        self::assertState(self::updateOnce(self::BACKSTAGE, -1, 20), -2, 0);
+    }
+
+    public function testBackstagePassQualityNeverExceedsFifty(): void
+    {
+        self::assertState(self::updateOnce(self::BACKSTAGE, 15, 50), 14, 50);
+        self::assertState(self::updateOnce(self::BACKSTAGE, 10, 49), 9, 50);
+        self::assertState(self::updateOnce(self::BACKSTAGE, 5, 48), 4, 50);
+    }
+
+    // --- Out-of-range quality is preserved as-is ---
+
+    public function testAgedBrieAboveMaxQualityIsLeftUnchanged(): void
+    {
+        self::assertState(self::updateOnce(self::AGED_BRIE, 5, 51), 4, 51);
+    }
+
+    public function testBackstagePassAboveMaxQualityIsLeftUnchanged(): void
+    {
+        self::assertState(self::updateOnce(self::BACKSTAGE, 5, 51), 4, 51);
+    }
+
+    public function testExpiredBackstagePassAboveMaxQualityDropsToZero(): void
+    {
+        self::assertState(self::updateOnce(self::BACKSTAGE, 0, 51), -1, 0);
+    }
+
+    public function testNormalItemWithNegativeQualityIsLeftUnchanged(): void
+    {
+        self::assertState(self::updateOnce(self::NORMAL, 5, -1), 4, -1);
+    }
+
+    public function testExpiredNormalItemWithNegativeQualityIsLeftUnchanged(): void
+    {
+        self::assertState(self::updateOnce(self::NORMAL, 0, -1), -1, -1);
+    }
+
+    // --- Several items / several days ---
+
+    public function testEachItemOfTheInventoryIsUpdatedIndependently(): void
+    {
+        $items = [
+            new Item(self::NORMAL, 10, 20),
+            new Item(self::AGED_BRIE, 2, 0),
+            new Item(self::SULFURAS, 0, 80),
+        ];
+        (new GildedRose($items))->updateQuality();
+
+        self::assertState($items[0], 9, 19);
+        self::assertState($items[1], 1, 1);
+        self::assertState($items[2], 0, 80);
+    }
+
+    public function testNormalItemDegradesOverSeveralDaysAcrossTheSellByDate(): void
+    {
+        $item = new Item(self::NORMAL, 2, 10);
+        $app = new GildedRose([$item]);
+
+        $app->updateQuality(); // 1, 9
+        $app->updateQuality(); // 0, 8
+        self::assertState($item, 0, 8);
+
+        $app->updateQuality(); // -1, 6
+        self::assertState($item, -1, 6);
+    }
+
+    public function testEmptyInventoryIsSupported(): void
+    {
+        $this->expectNotToPerformAssertions();
+
+        (new GildedRose([]))->updateQuality();
     }
 }
