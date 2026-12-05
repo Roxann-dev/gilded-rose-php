@@ -146,3 +146,21 @@ ps.bat
 ```
 
 **Happy coding**!
+
+## Refactoring notes
+
+`GildedRose.updateQuality()` was refactored step by step, protected by characterization tests and a golden master
+(`GoldenMasterTest`), and the "Conjured" feature was added. `Item` is left untouched, as the kata requires.
+
+- `GildedRose` only delegates: for each item, `ItemUpdaterFactory` picks an `ItemUpdater` and applies it.
+- `BaseItemUpdater` holds the shared daily template (update quality, decrease `sellIn`, adjust once expired) and the
+  quality bounds (0 to 50). Subclasses only define how quality evolves.
+- One updater per behavior: `DegradingItemUpdater` (normal and conjured items, with a rate of 1 or 2),
+  `AgedBrieUpdater`, `BackstagePassUpdater` and `SulfurasUpdater`.
+- Items whose name starts with `Conjured` degrade twice as fast.
+- A new item type is added by writing an updater and registering it in `ItemUpdaterFactory`.
+- PHP's type system rejects a `null` inventory, a `null` item or an item without a name with a `TypeError`.
+
+Run the tests with `php vendor/bin/phpunit`. To regenerate the golden master after an intended behavior change:
+`GOLDEN_UPDATE=1 php vendor/bin/phpunit --filter GoldenMasterTest` (PowerShell:
+`$env:GOLDEN_UPDATE="1"; php vendor/bin/phpunit --filter GoldenMasterTest; Remove-Item Env:GOLDEN_UPDATE`).

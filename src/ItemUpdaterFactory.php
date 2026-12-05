@@ -22,8 +22,8 @@ final class ItemUpdaterFactory
 
     public function __construct()
     {
-        $this->defaultUpdater = new NormalItemUpdater();
-        $this->conjuredUpdater = new ConjuredItemUpdater();
+        $this->defaultUpdater = new DegradingItemUpdater(1);
+        $this->conjuredUpdater = new DegradingItemUpdater(2);
         $this->updatersByName = [
             self::AGED_BRIE => new AgedBrieUpdater(),
             self::SULFURAS => new SulfurasUpdater(),

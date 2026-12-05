@@ -217,4 +217,32 @@ class GildedRoseTest extends TestCase
 
         (new GildedRose([]))->updateQuality();
     }
+
+    // --- Invalid input is reported, not hidden ---
+
+    public function testNullInventoryIsRejectedAtConstruction(): void
+    {
+        $this->expectException(\TypeError::class);
+
+        // Intentionally invalid input: PHP enforces the array type.
+        // @phpstan-ignore-next-line
+        new GildedRose(null);
+    }
+
+    public function testNullItemIsRejected(): void
+    {
+        $app = new GildedRose([null]);
+        $this->expectException(\TypeError::class);
+
+        $app->updateQuality();
+    }
+
+    public function testItemWithoutNameIsRejected(): void
+    {
+        // PHP rejects null at construction, earlier than Java's runtime check.
+        $this->expectException(\TypeError::class);
+
+        // @phpstan-ignore-next-line
+        new Item(null, 5, 10);
+    }
 }
