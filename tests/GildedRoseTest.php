@@ -17,6 +17,7 @@ class GildedRoseTest extends TestCase
     private const AGED_BRIE = 'Aged Brie';
     private const SULFURAS = 'Sulfuras, Hand of Ragnaros';
     private const BACKSTAGE = 'Backstage passes to a TAFKAL80ETC concert';
+    private const CONJURED = 'Conjured Mana Cake';
     private const NORMAL = '+5 Dexterity Vest';
 
     private static function updateOnce(string $name, int $sellIn, int $quality): Item
@@ -154,6 +155,31 @@ class GildedRoseTest extends TestCase
     public function testExpiredNormalItemWithNegativeQualityIsLeftUnchanged(): void
     {
         self::assertState(self::updateOnce(self::NORMAL, 0, -1), -1, -1);
+    }
+
+    // --- Conjured items ---
+
+    public function testConjuredItemLosesTwoQualityPerDay(): void
+    {
+        self::assertState(self::updateOnce(self::CONJURED, 10, 20), 9, 18);
+    }
+
+    public function testConjuredItemLosesFourQualityOncePastSellByDate(): void
+    {
+        self::assertState(self::updateOnce(self::CONJURED, 0, 20), -1, 16);
+        self::assertState(self::updateOnce(self::CONJURED, -3, 20), -4, 16);
+    }
+
+    public function testConjuredItemQualityIsNeverNegative(): void
+    {
+        self::assertState(self::updateOnce(self::CONJURED, 5, 1), 4, 0);
+        self::assertState(self::updateOnce(self::CONJURED, 5, 0), 4, 0);
+        self::assertState(self::updateOnce(self::CONJURED, 0, 3), -1, 0);
+    }
+
+    public function testAnyItemWhoseNameStartsWithConjuredIsConjured(): void
+    {
+        self::assertState(self::updateOnce('Conjured Elixir of the Mongoose', 5, 10), 4, 8);
     }
 
     // --- Several items / several days ---
